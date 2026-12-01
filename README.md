@@ -16,8 +16,13 @@ même avec les seules données de la feuille (pas de posters/notes/genres TMDB).
 
 ## Fonctionnalités
 
-- **Source de données** : la feuille Google Sheets est lue en direct (endpoint gviz en JSONP, donc sans
-  problème de CORS), avec cache local de 5 minutes. Bouton *Recharger* pour forcer la mise à jour.
+- **Données locales (léger, par défaut)** : au chargement, l'app lit d'abord le snapshot local
+  `data/films.csv` (export CSV de la feuille, ~200 Ko) — via `fetch` sur GitHub Pages ou tout serveur,
+  et via la copie embarquée `data/films.js` en `file://`. **Aucun appel à Google au démarrage.**
+- **Synchro manuelle avec la feuille** : le bouton *Sync Google Sheets* relit la feuille en direct
+  (endpoint gviz en JSONP, insensible au CORS, repli export CSV). Pour régénérer le snapshot :
+  remplacer `data/films.csv` par un nouvel export de la feuille, puis `node tools/wrap-csv.js`
+  (regénère `data/films.js`).
 - **Une fiche par film** : chaque ligne de la feuille est un *fichier/version* rattaché à sa fiche film
   (appairage TMDB par titre + année, mis en cache localement). Les lignes sans correspondance TMDB restent
   listées et sont signalées « non identifié TMDB ».
@@ -47,6 +52,10 @@ Dans `app.js`, en haut du fichier :
 
 - `index.html` — structure de la page
 - `style.css` — thème sombre
-- `app.js` — toute la logique (chargement feuille, parsing, TMDB, filtres, rendu), sans dépendance
+- `app.js` — toute la logique (chargement données, parsing, TMDB, filtres, rendu), sans dépendance
+- `data/films.csv` — snapshot CSV de la feuille (source embarquée, ~200 Ko)
+- `data/films.js` — même CSV embarqué en JS (utilisé en `file://` quand `fetch` est indisponible)
+- `tools/wrap-csv.js` — régénère `data/films.js` depuis `data/films.csv`
+- `tests/` — tests Node (`node tests/logic.test.js`, `node tests/data.test.js`)
 
 Aucune dépendance externe, aucun build : le site est servi tel quel par GitHub Pages.

@@ -14,7 +14,8 @@
   <div class="actions">
     <button id="btnAdvanced" type="button">Filtres avancés</button>
     <button id="btnTmdb" type="button">TMDB</button>
-    <button id="btnReload" type="button">Recharger</button>
+    <button id="btnReload" type="button">Recharger (local)</button>
+    <button id="btnSyncLive" type="button">Sync Google Sheets</button>
     <button id="btnExport" type="button">Exporter CSV</button>
   </div>
 </header>
@@ -136,11 +137,12 @@
 </div>
 
 <footer class="footer">
-  Données fichiers : <a id="sheetLink" href="#" target="_blank" rel="noopener">feuille Google Sheets</a> (lecture seule, mise à jour en direct) ·
+  Données : snapshot local <code>data/films.csv</code> (synchro manuelle possible avec la <a id="sheetLink" href="#" target="_blank" rel="noopener">feuille Google Sheets</a>, lecture seule) ·
   Métadonnées &amp; images : <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a> ·
   Chargé le <span id="loadedAt">—</span>
 </footer>
 
+<script src="data/films.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

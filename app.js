@@ -3,13 +3,12 @@ const SHEET_GID = '0';
 const SHEET_URL = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/edit';
 const GVIZ_URL = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/gviz/tq?tqx=out:json;responseHandler:__mcJsonp&gid=' + SHEET_GID;
 const CSV_URL = 'https://docs.google.com/spreadsheets/d/' + SHEET_ID + '/export?format=csv&gid=' + SHEET_GID;
+const DATA_CSV_URL = 'data/films.csv';
 const TMDB_API = 'https://api.themoviedb.org/3';
 const TMDB_IMG = 'https://image.tmdb.org/t/p/';
 const LS_KEY = 'moviecollection.tmdb.key';
 const LS_CACHE = 'moviecollection.tmdb.cache.v1';
 const LS_MATCH = 'moviecollection.tmdb.match.v1';
-const LS_SHEET = 'moviecollection.sheet.v1';
-const SHEET_TTL = 300000;
 
 function freshFilters() {
   return {
@@ -825,21 +824,25 @@ function exportCSV() {
   setTimeout(() => URL.revokeObjectURL(a.href), 2000);
 }
 
-async function loadSheetRows(force) {
-  if (!force) {
-    const cached = loadLS(LS_SHEET);
-    if (cached && cached.rows && Date.now() - cached.at < SHEET_TTL) return cached.rows;
-  }
-  let rows;
+async function loadLocalRows() {
   try {
-    rows = await loadJsonp();
+    const res = await fetch(DATA_CSV_URL);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    return parseCSV(await res.text());
+  } catch (e) {
+    if (typeof window !== 'undefined' && window.__FILMS_CSV__) return parseCSV(window.__FILMS_CSV__);
+    throw e;
+  }
+}
+
+async function loadLiveRows() {
+  try {
+    return await loadJsonp();
   } catch (e1) {
     const res = await fetch(CSV_URL + '&_=' + Date.now());
     if (!res.ok) throw new Error('HTTP ' + res.status);
-    rows = parseCSV(await res.text());
+    return parseCSV(await res.text());
   }
-  saveLS(LS_SHEET, { at: Date.now(), rows: rows });
-  return rows;
 }
 
 async function runMatching(force) {
@@ -860,17 +863,7 @@ async function runMatching(force) {
   renderAll();
 }
 
-async function loadAll(forceSheet) {
-  showOverlay('Chargement de la feuille Google Sheets…');
-  setLoadStatus('');
-  let rows;
-  try {
-    rows = await loadSheetRows(forceSheet);
-  } catch (e) {
-    hideOverlay();
-    setLoadStatus('Impossible de charger la feuille en ligne (' + e.message + '). Rechargez la page ou vérifiez le partage du document.');
-    return;
-  }
+function applyRows(rows, origin) {
   const sheet = rowsToSheet(rows);
   state.notice = sheet.notice;
   state.records = sheet.records;
@@ -883,9 +876,31 @@ async function loadAll(forceSheet) {
   rebuildMovies();
   hideOverlay();
   $('keyBanner').hidden = !!state.key;
+  let status = 'Source : ' + origin;
+  if (!state.key) status += ' · TMDB non configuré (bouton TMDB pour activer posters/notes/genres)';
+  setLoadStatus(status);
   renderAll();
   if (state.key) runMatching(false);
-  else setLoadStatus('TMDB non configuré : affichage des seules données de la feuille.');
+}
+
+async function loadAll(source) {
+  showOverlay(source === 'live' ? 'Synchronisation avec Google Sheets…' : 'Chargement du catalogue local…');
+  let rows, origin;
+  try {
+    if (source === 'live') {
+      rows = await loadLiveRows();
+      origin = 'feuille Google Sheets (en direct)';
+    } else {
+      rows = await loadLocalRows();
+      const meta = typeof window !== 'undefined' ? window.__FILMS_META__ : null;
+      origin = 'snapshot local data/films.csv' + (meta && meta.generatedAt ? ' (généré le ' + new Date(meta.generatedAt).toLocaleDateString('fr-FR') + ')' : '');
+    }
+  } catch (e) {
+    hideOverlay();
+    setLoadStatus('Impossible de charger les données (' + e.message + '). Vérifiez que data/films.csv est présent à côté de index.html.');
+    return;
+  }
+  applyRows(rows, origin);
 }
 
 function saveKey(k) {
@@ -931,12 +946,13 @@ function init() {
     renderAll();
   });
   $('btnExport').addEventListener('click', exportCSV);
-  $('btnReload').addEventListener('click', () => loadAll(true));
+  $('btnReload').addEventListener('click', () => loadAll('local'));
+  $('btnSyncLive').addEventListener('click', () => loadAll('live'));
   $('btnSaveKey').addEventListener('click', () => {
     const k = $('tmdbKeyInput').value.trim();
     if (!k) return;
     saveKey(k);
-    loadAll(true);
+    loadAll('local');
   });
   $('btnSkipKey').addEventListener('click', () => { $('keyBanner').hidden = true; });
   $('btnTmdb').addEventListener('click', () => { updateTmdbStatus(); $('tmdbModal').hidden = false; });
@@ -960,7 +976,7 @@ function init() {
   $('modal').addEventListener('click', e => { if (e.target === $('modal')) $('modal').hidden = true; });
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { $('modal').hidden = true; $('tmdbModal').hidden = true; } });
   updateTmdbStatus();
-  loadAll(false);
+  loadAll('local');
 }
 
 if (typeof window !== 'undefined' && typeof document !== 'undefined') init();
