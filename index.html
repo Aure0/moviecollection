@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="MovieCollection — catalogue de films alimenté par une feuille Google Sheets, enrichi des métadonnées TMDB.">
+<title>MovieCollection — catalogue de films</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand">🎬 <h1>MovieCollection</h1> <span id="sheetBadge" class="badge-sheet">feuille Google Sheets</span></div>
+  <div class="actions">
+    <button id="btnAdvanced" type="button">Filtres avancés</button>
+    <button id="btnTmdb" type="button">TMDB</button>
+    <button id="btnReload" type="button">Recharger</button>
+    <button id="btnExport" type="button">Exporter CSV</button>
+  </div>
+</header>
+
+<div id="notice" class="notice" hidden></div>
+
+<div id="keyBanner" class="keybanner" hidden>
+  <div>
+    <strong>Clé API TMDB non configurée.</strong> Sans elle, pas de posters, synopsis, genres ni notes TMDB
+    (le catalogue fonctionne néanmoins avec les seules données de la feuille).
+    Obtenez une clé API v3 gratuite sur
+    <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener">themoviedb.org</a>, puis collez-la ici :
+  </div>
+  <div class="keyrow">
+    <input id="tmdbKeyInput" type="password" placeholder="Clé API TMDB v3…" autocomplete="off">
+    <button id="btnSaveKey" type="button">Activer TMDB</button>
+    <button id="btnSkipKey" type="button">Continuer sans TMDB</button>
+  </div>
+  <p class="hint">La clé reste stockée uniquement dans le localStorage de ce navigateur. Elle n'est envoyée qu'à api.themoviedb.org et n'apparaît jamais dans le code du projet.</p>
+</div>
+
+<div id="tmdbModal" class="modal-backdrop" hidden>
+  <div class="modal" style="max-width:520px">
+    <div class="mbody">
+      <h2 style="margin:0 0 8px">Métadonnées TMDB</h2>
+      <p id="tmdbStatus" style="color:var(--muted);font-size:13px"></p>
+      <div class="keyrow" style="display:flex;gap:8px;flex-wrap:wrap">
+        <input id="tmdbKeyInput2" type="password" placeholder="Nouvelle clé API TMDB v3…" autocomplete="off" style="flex:1;min-width:220px">
+        <button id="btnSaveKey2" type="button">Enregistrer</button>
+        <button id="btnClearKey" type="button">Supprimer la clé</button>
+        <button id="btnCloseTmdb" type="button">Fermer</button>
+      </div>
+      <p class="hint" style="color:var(--muted);font-size:12px">La clé sert à interroger l'API TMDB (posters, synopsis, genres, notes, distribution). Elle est conservée localement uniquement. <button id="btnRefetchTmdb" type="button" style="margin-left:6px">Re-télécharger les métadonnées TMDB</button></p>
+    </div>
+  </div>
+</div>
+
+<div class="toolbar">
+  <input id="q" type="search" placeholder="Rechercher : titre, réalisateur, acteur, synopsis, nom de fichier…" aria-label="Recherche globale">
+  <select id="sort" aria-label="Tri">
+    <option value="title">Tri : titre</option>
+    <option value="year">Tri : année</option>
+    <option value="rating">Tri : note TMDB</option>
+    <option value="popularity">Tri : popularité TMDB</option>
+    <option value="votes">Tri : nombre de votes</option>
+    <option value="size">Tri : taille totale</option>
+    <option value="files">Tri : nombre de fichiers</option>
+    <option value="added">Tri : ajoutés récemment</option>
+  </select>
+  <button id="sortDir" type="button" title="Inverser le sens du tri">▼</button>
+</div>
+
+<section id="facets" class="facets" aria-label="Catégories"></section>
+
+<section id="advanced" class="advanced" hidden>
+  <div class="adv-grid">
+    <label>Année min <input id="fYearMin" type="number" min="1900" max="2100" placeholder="ex. 1950"></label>
+    <label>Année max <input id="fYearMax" type="number" min="1900" max="2100" placeholder="ex. 2000"></label>
+    <label>Décennie
+      <select id="fDecade">
+        <option value="">Toutes</option>
+        <option>1920s</option><option>1930s</option><option>1940s</option><option>1950s</option>
+        <option>1960s</option><option>1970s</option><option>1980s</option><option>1990s</option>
+        <option>2000s</option><option>2010s</option><option>2020s</option><option>2030s</option>
+      </select>
+    </label>
+    <label>Note TMDB min <input id="fRatingMin" type="range" min="0" max="10" step="0.5" value="0"> <span id="fRatingMinVal">0</span></label>
+    <label>Votes TMDB min
+      <select id="fVotesMin">
+        <option value="0">Tous</option><option value="10">10+</option><option value="50">50+</option>
+        <option value="100">100+</option><option value="500">500+</option><option value="1000">1000+</option>
+      </select>
+    </label>
+    <label>Durée min (min) <input id="fRuntimeMin" type="number" min="0" placeholder="ex. 90"></label>
+    <label>Durée max (min) <input id="fRuntimeMax" type="number" min="0" placeholder="ex. 180"></label>
+    <label>Pays <select id="fCountry"><option value="">Tous</option></select></label>
+    <label>Langue originale <select id="fOrigLang"><option value="">Toutes</option></select></label>
+    <label>Réalisateur <input id="fDirectorQ" type="search" placeholder="Nom du réalisateur…"></label>
+    <label>Sous-titres EN
+      <select id="fSubs">
+        <option value="all">Tous</option><option value="yes">Oui uniquement</option><option value="no">Non uniquement</option>
+      </select>
+    </label>
+    <label>Taille min (Go) <input id="fSizeMin" type="number" min="0" step="0.1" placeholder="ex. 5"></label>
+    <label>Taille max (Go) <input id="fSizeMax" type="number" min="0" step="0.1" placeholder="ex. 30"></label>
+    <label>Statut TMDB
+      <select id="fTmdb">
+        <option value="all">Tous</option>
+        <option value="matched">Identifiés sur TMDB</option>
+        <option value="unmatched">Non identifiés</option>
+      </select>
+    </label>
+    <label class="check"><input id="fDupes" type="checkbox"> Uniquement les films avec plusieurs fichiers (versions)</label>
+  </div>
+  <div class="adv-grid" style="margin-top:12px">
+    <div class="adv-dyn"><span>Source du fichier</span><div id="fSources" class="chiplist"></div></div>
+    <div class="adv-dyn"><span>Codec</span><div id="fCodecs" class="chiplist"></div></div>
+  </div>
+  <div class="adv-actions">
+    <button id="btnResetFilters" type="button">Réinitialiser tous les filtres</button>
+  </div>
+</section>
+
+<p id="stats" class="stats"></p>
+<p id="loadStatus" class="loadstatus"></p>
+
+<main id="grid" class="grid"></main>
+<div id="empty" class="empty" hidden>Aucun film ne correspond aux filtres actuels.</div>
+
+<div id="modal" class="modal-backdrop" hidden>
+  <div class="modal" id="modalBox"></div>
+</div>
+
+<div id="overlay" class="overlay" hidden>
+  <div class="overlay-box">
+    <div class="spinner"></div>
+    <p id="overlayText">Chargement…</p>
+  </div>
+</div>
+
+<footer class="footer">
+  Données fichiers : <a id="sheetLink" href="#" target="_blank" rel="noopener">feuille Google Sheets</a> (lecture seule, mise à jour en direct) ·
+  Métadonnées &amp; images : <a href="https://www.themoviedb.org" target="_blank" rel="noopener">TMDB</a> ·
+  Chargé le <span id="loadedAt">—</span>
+</footer>
+
+<script src="app.js"></script>
+</body>
+</html>
